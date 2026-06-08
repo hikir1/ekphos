@@ -1320,18 +1320,19 @@ impl App {
 
     /// Journal mode (`t`): open today's daily note, creating it from a small
     /// dated template if it doesn't exist yet. The file is `journal.<date>.md`
-    /// in the notes directory, using the user's *local* date. Either way the
-    /// note ends up selected and focused.
+    /// in the configured journal directory (the notes root by default, or the
+    /// `journal_dir` subfolder when set), using the user's *local* date. Either
+    /// way the note ends up selected and focused.
     pub fn open_or_create_journal(&mut self) {
         if self.mode != Mode::Normal {
             return;
         }
-        let notes_dir = self.config.notes_path();
-        if !notes_dir.exists() {
-            let _ = fs::create_dir_all(&notes_dir);
+        let journal_dir = self.config.journal_path();
+        if !journal_dir.exists() {
+            let _ = fs::create_dir_all(&journal_dir);
         }
         let filename = crate::journal::today_filename();
-        let file_path = notes_dir.join(&filename);
+        let file_path = journal_dir.join(&filename);
 
         if file_path.exists() {
             self.status_message = Some(format!("Opened {}", filename));

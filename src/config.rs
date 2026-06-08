@@ -9,6 +9,8 @@ use std::path::PathBuf;
 pub struct Config {
     #[serde(default = "default_notes_dir")]
     pub notes_dir: String,
+    #[serde(default = "default_journal_dir")]
+    pub journal_dir: String,
     #[serde(default = "default_welcome_shown")]
     pub welcome_shown: bool,
     #[serde(default = "default_theme_name")]
@@ -95,6 +97,9 @@ impl Default for EditorConfig {
 fn default_notes_dir() -> String {
     "~/Documents/ekphos".to_string()
 }
+fn default_journal_dir() -> String {
+    String::new()
+}
 fn default_welcome_shown() -> bool {
     true
 }
@@ -136,6 +141,7 @@ impl Default for Config {
     fn default() -> Self {
         Self {
             notes_dir: default_notes_dir(),
+            journal_dir: default_journal_dir(),
             welcome_shown: default_welcome_shown(),
             theme: default_theme_name(),
             show_empty_dir: default_show_empty_dir(),
@@ -224,6 +230,24 @@ impl Config {
     pub fn notes_path(&self) -> PathBuf {
         let path = shellexpand::tilde(&self.notes_dir).to_string();
         PathBuf::from(path)
+    }
+
+    /// Directory where journal entries are created. When `journal_dir` is empty
+    /// (the default) this is the notes root; otherwise it's that subdirectory
+    /// under the notes root. An absolute or `~`-prefixed `journal_dir` is used
+    /// as-is rather than being joined under the notes root.
+    pub fn journal_path(&self) -> PathBuf {
+        let journal_dir = self.journal_dir.trim();
+        if journal_dir.is_empty() {
+            return self.notes_path();
+        }
+        let expanded = shellexpand::tilde(journal_dir).to_string();
+        let candidate = PathBuf::from(&expanded);
+        if candidate.is_absolute() {
+            candidate
+        } else {
+            self.notes_path().join(candidate)
+        }
     }
 }
 
@@ -965,6 +989,38 @@ mod tests {
     fn parse_hex_color_valid() {
         assert_eq!(parse_hex_color("#ff8800"), Color::Rgb(255, 136, 0));
         assert_eq!(parse_hex_color("'00ff00'"), Color::Rgb(0, 255, 0));
+    }
+
+    #[test]
+    fn journal_path_empty_falls_back_to_notes_root() {
+        let mut config = Config::default();
+        config.notes_dir = "/tmp/notes".to_string();
+        config.journal_dir = String::new();
+        assert_eq!(config.journal_path(), config.notes_path());
+    }
+
+    #[test]
+    fn journal_path_relative_joins_notes_root() {
+        let mut config = Config::default();
+        config.notes_dir = "/tmp/notes".to_string();
+        config.journal_dir = "journal".to_string();
+        assert_eq!(config.journal_path(), PathBuf::from("/tmp/notes/journal"));
+    }
+
+    #[test]
+    fn journal_path_whitespace_only_falls_back_to_notes_root() {
+        let mut config = Config::default();
+        config.notes_dir = "/tmp/notes".to_string();
+        config.journal_dir = "   ".to_string();
+        assert_eq!(config.journal_path(), config.notes_path());
+    }
+
+    #[test]
+    fn journal_path_absolute_used_as_is() {
+        let mut config = Config::default();
+        config.notes_dir = "/tmp/notes".to_string();
+        config.journal_dir = "/var/journals".to_string();
+        assert_eq!(config.journal_path(), PathBuf::from("/var/journals"));
     }
 
     // Regression: a 6-byte value containing a multi-byte char used to slice on a
